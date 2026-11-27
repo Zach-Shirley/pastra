@@ -125,6 +125,17 @@ On your turn, play one card face up. It does one of the following:
 
 ---
 
+## 9. Decisions made for the app (2026-11-26)
+
+After play-testing v1, Zach set these rules:
+
+- **Capture by adding up:** always on. It is no longer a toggle.
+- **Jack on a lone Jack:** always a double pastra (+20). It is no longer a toggle.
+- **Must capture:** a house rule, on by default. If the card you play can capture, it must capture. You still choose which capture to take. The sources are silent on this, but it closes a loophole: without it, you could lay a King onto a table that already has a King.
+- **Live points:** shown during each hand by default, with a toggle. Each side's points so far, the key cards it holds, and the point cards still out are all visible.
+
+---
+
 ## Sources
 
 - Wikipedia, *Bastra*: https://en.wikipedia.org/wiki/Bastra

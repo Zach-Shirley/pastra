@@ -13,6 +13,7 @@ import {
   scoreHand,
   seededRng,
   gameWinner,
+  legalMoves,
 } from '../src/engine';
 import { chooseMove, chooseRandomMove } from '../src/bot';
 
@@ -107,6 +108,22 @@ describe('pastra', () => {
       const s = scripted([lone], [[c(JACK, 'C'), c(9)], [c(2), c(8)]], { ...DEFAULT_RULES, jackPastra20: flag });
       expect(playCard(s, 0, s.hands[0][0].id, [lone.id]).pastra).toBe(want);
     }
+  });
+  it('a card that can capture must capture (house rule on by default)', () => {
+    const k = c(13, 'S');
+    const s = scripted([k, c(4)], [[c(13, 'C'), c(9)], [c(2), c(8)]]);
+    expect(() => playCard(s, 0, s.hands[0][0].id, null)).toThrow();
+    const sums = scripted([c(4), c(3)], [[c(7, 'C')], [c(2)]]);
+    expect(() => playCard(sums, 0, sums.hands[0][0].id, null)).toThrow();
+    const loose = scripted([c(4), c(3)], [[c(7, 'C')], [c(2)]], { ...DEFAULT_RULES, forcedCapture: false });
+    expect(() => playCard(loose, 0, loose.hands[0][0].id, null)).not.toThrow();
+  });
+  it('legal moves respect forced capture', () => {
+    const s = scripted([c(4), c(3)], [[c(7, 'C'), c(9)], [c(2)]]);
+    const moves = legalMoves(s, 0);
+    const seven = s.hands[0][0].id;
+    expect(moves.some((m) => m.cardId === seven && m.capture === null)).toBe(false);
+    expect(moves.some((m) => m.cardId !== seven && m.capture === null)).toBe(true);
   });
   it('a jack must sweep a non-empty table', () => {
     const s = scripted([c(5)], [[c(JACK), c(9)], [c(2), c(8)]]);
