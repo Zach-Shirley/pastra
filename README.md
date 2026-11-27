@@ -44,17 +44,22 @@ Four levels ([src/bot.ts](src/bot.ts)). Every bot sees only what a real player c
 |---|---|
 | **Easy** | Takes the biggest capture it sees, otherwise lays a random card. Plays a random legal move 30% of the time. |
 | **Medium** | Looks one move ahead and counts cards. It scores each play by points captured, minus its "exposure": the chance the next opponent holds a card that clears what's left for a pastra, or a Jack that sweeps it. It saves Jacks for valuable tables and avoids laying down the 10♦ or 2♣. |
-| **Hard** | Monte Carlo search. It deals the cards it can't see at random about 30 times. For each deal it plays every candidate move out to the end of the current deal, with medium-level play for everyone, then picks the move with the best average score difference. |
-| **Expert** | The same search with up to 300 deals and twice as many candidate moves, capped at about 1.2 s per move. |
+| **Hard** | Deals the cards it can't see at random 30 times. In each deal it tries every move and plays the rest of the deal out with medium-level play for everyone. It picks the move with the best average result. |
+| **Expert** | Deals the hidden cards at random up to 250 times. In each deal it searches every line of play to the end of the deal (minimax), assuming both sides play their best. With four players the tree is too big at the start of a deal, so it searches a few moves deep and finishes with medium-level play. |
 
 Hard and Expert run in a Web Worker so the page stays smooth. In 2 vs 2, your partner Eleni and both opponents use the level you pick.
 
-**Measured strength** (seeded self-play, average points per hand):
-- Medium beats Easy by a wide margin (automated test).
-- Hard beat Medium 14.3 to 11.8 over 150 hands.
-- Expert-level search (150 samples) beat Hard 13.2 to 11.5 over 160 hands.
+**Measured strength.** [bench/strength.test.ts](bench/strength.test.ts) plays each deal twice with the seats swapped, so card luck mostly cancels. Results in points per hand (± one standard error), over 300 two-player deals unless noted:
 
-Trying a different design showed something useful. Playing hands out to the very end with simpler bots made the search *weaker* than Medium. Stopping at the end of the deal and using medium-level play inside the simulation is what made it strong.
+| Match | Edge per hand |
+|---|---|
+| Hard over Medium | +2.96 ± 0.43 |
+| Expert over Hard | +1.48 ± 0.42 |
+| Hard with 150 samples over Hard with 30 | +0.09 ± 0.38 (no gain) |
+| Hard over Medium, 2 vs 2 (200 deals) | +1.66 ± 0.57 |
+| Expert over Hard, 2 vs 2 (200 deals) | +2.02 ± 0.51 |
+
+Extra samples don't help Hard, so the gain at Expert comes from the search. Nobody has measured the bots against human players yet.
 
 ## Art
 
@@ -73,7 +78,7 @@ Everything is drawn in code as SVG; there are no image assets ([src/art.ts](src/
   Open **See the deck** in the menu, or add `?deck` to the URL, to see all 52.
 - **Four card backs:** Amphora, Aegean waves, Olive wreath and Rosette.
 - **Four table colours:** Aegean, Olive grove, Wine dark and Marble. The table has a marble rim and Greek key bands, and faint Ionic columns frame wide screens.
-- **Animation:** cards are dealt from the deck at the start of every hand and on each redeal. A pastra sets off a burst of olive leaves.
+- **Animation:** cards are dealt from the deck at the start of every hand and on each redeal. A played card flies from the hand to the table, and captured cards fly to the capturer's pile. A pastra sets off a burst of olive leaves.
 - **Fonts** are Cinzel and EB Garamond, from Google Fonts. Sounds are synthesized with Web Audio.
 
 ## Run locally
@@ -81,21 +86,32 @@ Everything is drawn in code as SVG; there are no image assets ([src/art.ts](src/
 ```powershell
 npm install
 npm run dev     # http://127.0.0.1:5371
-npm test        # rules engine + bot tests
+npm test        # rules engine + bot tests (about 30 s)
 npm run build
 ```
+
+## Code map
+
+| File | What it holds |
+|---|---|
+| [src/engine.ts](src/engine.ts) | The rules: dealing, legal captures, playing a card, scoring. No screen code, so a multiplayer server can reuse it. |
+| [src/bot.ts](src/bot.ts) | The four bot levels. |
+| [src/main.ts](src/main.ts) | The game screen, input, turn flow and menus. |
+| [src/anim.ts](src/anim.ts) | Card flights and the leaf burst. |
+| [src/art.ts](src/art.ts) | All card, card-back and decoration drawings. |
+| [src/settings.ts](src/settings.ts) | Saved options and win records. |
 
 ## Verification
 
 - **Automated tests** (`npm test`, Vitest, [tests/engine.test.ts](tests/engine.test.ts), [tests/bots.test.ts](tests/bots.test.ts)):
   - capture legality: rank, sums, multi-group sums, Q/K rank-only, the Jack sweep, and faces never joining sums;
-  - pastra rules: numeral clears, Jack sweeps never scoring, and Jack-on-Jack scoring 20;
+  - pastra rules: numeral clears score 10, ordinary Jack sweeps score nothing, and a Jack on a lone Jack scores 20;
   - must-capture: laying down a card that can capture is refused, including sum captures, and the list of legal moves respects it;
   - the leftover sweep;
   - 60 seeded full hands each for 2 and 4 players: every card is dealt, 48 plays, 52 cards captured, and 16 fixed points (13 on a 26–26 tie);
-  - the bot ladder: Medium beats a random bot and Easy, Hard beats Medium, and every level plays legal 4-player hands.
+  - the bot ladder on paired deals: Medium beats a random bot and Easy, Hard beats Medium, Expert beats Medium, and every level plays legal 4-player hands.
 - **Manual browser checks:**
-  - full games driven through the real UI, including a 2 vs 2 game on Hard with the worker running, with no console errors;
+  - full games driven through the real UI, including a 2 vs 2 game on Expert with the worker running, with no console errors;
   - the deal animation and must-capture buttons;
   - the score summary matching the rules;
   - desktop at 1280×800 and a narrow window at about 660 px.

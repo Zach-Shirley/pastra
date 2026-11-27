@@ -35,37 +35,30 @@ describe('canPartition', () => {
 });
 
 describe('captures', () => {
-  const R = DEFAULT_RULES;
   it('numerals take by rank and by sums', () => {
     const table = [c(4), c(3), c(7, 'S'), c(12)];
     const seven = c(7, 'C');
-    const opts = captureOptions(seven, table, R);
+    const opts = captureOptions(seven, table);
     const sizes = opts.map((o) => o.length).sort();
     expect(sizes).toEqual([1, 2, 3]); // 7 | 4+3 | 7+4+3
-    expect(bestCapture(seven, table, R)!.length).toBe(3);
-  });
-  it('rank-only mode ignores sums', () => {
-    const table = [c(4), c(3), c(7, 'S')];
-    const opts = captureOptions(c(7, 'C'), table, { ...R, sums: false });
-    expect(opts.length).toBe(1);
-    expect(opts[0][0].rank).toBe(7);
+    expect(bestCapture(seven, table)!.length).toBe(3);
   });
   it('queens and kings only take their own rank, all of them', () => {
     const q1 = c(12, 'S');
     const q2 = c(12, 'D');
     const table = [q1, q2, c(5), c(13)];
     const q = c(12, 'C');
-    expect(captureOptions(q, table, R)).toEqual([[q1, q2]]);
-    expect(isValidCapture(q, table, [q1], R)).toBe(false);
-    expect(captureOptions(c(13, 'H'), [c(12)], R)).toEqual([]);
+    expect(captureOptions(q, table)).toEqual([[q1, q2]]);
+    expect(isValidCapture(q, table, [q1])).toBe(false);
+    expect(captureOptions(c(13, 'H'), [c(12)])).toEqual([]);
   });
   it('jack takes everything, including faces', () => {
     const table = [c(12), c(13), c(5), c(JACK, 'S')];
-    expect(captureOptions(c(JACK), table, R)[0].length).toBe(4);
-    expect(captureOptions(c(JACK), [], R)).toEqual([]);
+    expect(captureOptions(c(JACK), table)[0].length).toBe(4);
+    expect(captureOptions(c(JACK), [])).toEqual([]);
   });
   it('faces never join sums', () => {
-    expect(isValidCapture(c(10), [c(12), c(13)], [c(12)], R)).toBe(false);
+    expect(isValidCapture(c(10), [c(12), c(13)], [c(12)])).toBe(false);
   });
 });
 
@@ -102,12 +95,10 @@ describe('pastra', () => {
     const r = playCard(s, 0, s.hands[0][0].id, s.table.map((t) => t.id));
     expect(r.pastra).toBe(0);
   });
-  it('jack on lone jack is 0 by default, 20 with the variant', () => {
-    for (const [flag, want] of [[false, 0], [true, 20]] as const) {
-      const lone = c(JACK, 'S');
-      const s = scripted([lone], [[c(JACK, 'C'), c(9)], [c(2), c(8)]], { ...DEFAULT_RULES, jackPastra20: flag });
-      expect(playCard(s, 0, s.hands[0][0].id, [lone.id]).pastra).toBe(want);
-    }
+  it('jack on a lone jack is a double pastra', () => {
+    const lone = c(JACK, 'S');
+    const s = scripted([lone], [[c(JACK, 'C'), c(9)], [c(2), c(8)]]);
+    expect(playCard(s, 0, s.hands[0][0].id, [lone.id]).pastra).toBe(20);
   });
   it('a card that can capture must capture (house rule on by default)', () => {
     const k = c(13, 'S');
@@ -160,6 +151,7 @@ describe('full hands', () => {
         const total = s.piles[0].cards.length + s.piles[1].cards.length;
         expect(total).toBe(52);
         const [a, b] = scoreHand(s);
+        expect(a.mostCards + b.mostCards).toBe(a.cards === 26 ? 0 : 3);
         const fixed = a.total + b.total - a.pastraPoints - b.pastraPoints;
         const tie = a.cards === 26;
         expect(fixed).toBe(tie ? 13 : 16);

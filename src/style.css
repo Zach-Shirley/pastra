@@ -1,5 +1,5 @@
 :root {
-  --felt-1: #2a69a8; --felt-2: #1a4f86; --felt-3: #123a66; --felt-4: #0e2f55; --felt-pattern: var(--meander);
+  --felt-1: #2a69a8; --felt-2: #1a4f86; --felt-3: #123a66; --felt-4: #0e2f55;
   --navy: #0c2340;
   --aegean: #1a4f86;
   --aegean-deep: #123a66;
@@ -164,13 +164,6 @@ button { font: inherit; color: inherit; }
 .pile-info { font-size: 13px; line-height: 1.15; }
 .pile-info b { font-family: 'Cinzel', serif; display: block; font-size: 13px; }
 .pile-info small { color: var(--muted); }
-.laurels { display: flex; gap: 2px; margin-top: 3px; min-height: 16px; }
-.laurel {
-  width: 16px; height: 16px; display: inline-block;
-  background: radial-gradient(circle at 50% 50%, transparent 4px, var(--gold) 4.5px, var(--gold) 6.5px, transparent 7px);
-  border-radius: 50%;
-}
-
 .banner {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   text-align: center; pointer-events: none;
@@ -203,26 +196,6 @@ button.card { cursor: default; }
 .card.on-table { cursor: pointer; }
 .card.on-table.selected { transform: translateY(-6px); filter: drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 12px rgba(217, 180, 74, 0.85)); }
 .card.taken { filter: drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 14px rgba(217, 180, 74, 0.95)); }
-.card.pts .pts { display: none; }
-
-.incoming { animation: arrive-bottom 0.38s cubic-bezier(.2, .9, .3, 1.1); }
-.incoming.from-top { animation-name: arrive-top; }
-.incoming.from-left { animation-name: arrive-left; }
-.incoming.from-right { animation-name: arrive-right; }
-.incoming { outline: 2px solid rgba(255, 255, 255, 0.0); }
-@keyframes arrive-bottom { from { transform: translateY(160px) scale(0.85); opacity: 0; } }
-@keyframes arrive-top { from { transform: translateY(-160px) scale(0.85); opacity: 0; } }
-@keyframes arrive-left { from { transform: translateX(-200px) scale(0.85); opacity: 0; } }
-@keyframes arrive-right { from { transform: translateX(200px) scale(0.85); opacity: 0; } }
-
-.card.taken.fly-bottom, .incoming.taken.fly-bottom { animation: fly-bottom 0.42s ease-in forwards; }
-.card.taken.fly-top, .incoming.taken.fly-top { animation: fly-top 0.42s ease-in forwards; }
-.card.taken.fly-left, .incoming.taken.fly-left { animation: fly-left 0.42s ease-in forwards; }
-.card.taken.fly-right, .incoming.taken.fly-right { animation: fly-right 0.42s ease-in forwards; }
-@keyframes fly-bottom { to { transform: translate(120px, 240px) scale(0.4) rotate(-10deg); opacity: 0; } }
-@keyframes fly-top { to { transform: translate(120px, -240px) scale(0.4) rotate(10deg); opacity: 0; } }
-@keyframes fly-left { to { transform: translate(-300px, -40px) scale(0.4) rotate(-10deg); opacity: 0; } }
-@keyframes fly-right { to { transform: translate(300px, -40px) scale(0.4) rotate(10deg); opacity: 0; } }
 
 /* ---------- controls ---------- */
 .controls {
@@ -384,13 +357,8 @@ body[data-table='marble'] .table::before, body[data-table='marble'] .table::afte
 .pile-stack .card.third { transform: rotate(-2deg) translate(-2px, -4px); }
 
 /* ---------- deal animation ---------- */
-.card.undealt { visibility: hidden; }
-.flyer {
-  position: fixed; z-index: 30; pointer-events: none;
-  transition-property: transform; transition-timing-function: cubic-bezier(.25, .8, .3, 1);
-  transform-origin: 50% 50%;
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
-}
+.card.unseen { visibility: hidden; }
+.flyer { position: fixed; pointer-events: none; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45)); }
 .fx { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 .flip-in { animation: flip-in 0.32s ease-out; }
 @keyframes flip-in { from { transform: rotateY(90deg) scale(0.92); } to { transform: none; } }
@@ -454,3 +422,8 @@ body[data-table='marble'] .table::before, body[data-table='marble'] .table::afte
   .chip { font-size: 10px; line-height: 15px; padding: 0 4px; }
   .sheet-row { grid-template-columns: repeat(7, 1fr); }
 }
+
+details.options { margin-top: 12px; }
+details.options summary { cursor: pointer; color: var(--muted); font-size: 15px; padding: 6px 4px; }
+details.options summary:hover, details.options[open] summary { color: var(--gold); }
+details.options .menu-grid { margin-top: 6px; }

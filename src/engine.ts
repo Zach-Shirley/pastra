@@ -1,4 +1,4 @@
-// Pastra rules engine. Pure state + functions, no DOM. See RULES.md.
+// Pastra rules engine. Pure state and functions, no DOM. See RULES.md.
 
 export type Suit = 'C' | 'D' | 'H' | 'S';
 export interface Card {
@@ -10,24 +10,20 @@ export interface Card {
 export const JACK = 11;
 export const QUEEN = 12;
 export const KING = 13;
-export const SUITS: Suit[] = ['C', 'D', 'H', 'S'];
+const SUITS: Suit[] = ['C', 'D', 'H', 'S'];
 
 export interface Rules {
-  /** Numeral cards may capture groups that add up to their value. (Always on in the app.) */
-  sums: boolean;
-  /** A Jack taking a lone Jack scores a double pastra (+20). (Always on in the app.) */
-  jackPastra20: boolean;
   /** House rule: a card that can capture must capture. */
   forcedCapture: boolean;
   /** Points needed to win the game. */
   target: number;
 }
 
-export const DEFAULT_RULES: Rules = { sums: true, jackPastra20: true, forcedCapture: true, target: 100 };
+export const DEFAULT_RULES: Rules = { forcedCapture: true, target: 100 };
 
 export interface SidePile {
   cards: Card[];
-  /** Pastra bonus points earned this hand (10 each, 20 for a Jack double pastra). */
+  /** Pastra bonus points earned this hand (10 each, 20 for a Jack on a lone Jack). */
   pastraPoints: number;
   pastras: number;
 }
@@ -42,11 +38,17 @@ export interface HandState {
   dealer: number;
   turn: number;
   lastCapturer: number | null;
-  /** Number of rounds of 4 cards dealt so far (1-based once started). */
+  /** Rounds of 4 cards dealt so far. */
   dealNo: number;
   over: boolean;
-  /** Leftover cards swept to the last capturer at the end, for display. */
+  /** Leftover cards given to the last capturer at the end, for display. */
   sweep: { side: number; cards: Card[] } | null;
+}
+
+export interface Move {
+  cardId: number;
+  /** Table cards to take, or null to lay the card down. */
+  capture: number[] | null;
 }
 
 export interface MoveResult {
@@ -62,10 +64,6 @@ export interface MoveResult {
 export type Rng = () => number;
 
 export const sideOf = (player: number): number => player % 2;
-
-export function isNumeral(c: Card): boolean {
-  return c.rank <= 10;
-}
 
 export function makeDeck(): Card[] {
   const deck: Card[] = [];
@@ -91,15 +89,24 @@ export function cardPoints(c: Card): number {
   return 0;
 }
 
+/** Bonus for playing `card` and taking everything on `table`: 10, or 20 for a Jack on a lone Jack. */
+export function pastraBonus(card: Card, table: Card[]): number {
+  if (card.rank !== JACK) return 10;
+  return table.length === 1 && table[0].rank === JACK ? 20 : 0;
+}
+
+// ---------------------------------------------------------------- dealing
+
 export function newHand(players: 2 | 4, dealer: number, rules: Rules, rng: Rng): HandState {
-  let deck = shuffle(makeDeck(), rng);
+  const deck = shuffle(makeDeck(), rng);
   const table: Card[] = [];
-  // Table cards first: any Jack goes to the bottom of the deck and is replaced.
+  // Table cards first: a Jack goes to the bottom of the deck and is replaced.
   while (table.length < 4) {
     const c = deck.shift()!;
     if (c.rank === JACK) deck.push(c);
     else table.push(c);
   }
+  const emptyPile = (): SidePile => ({ cards: [], pastraPoints: 0, pastras: 0 });
   const state: HandState = {
     players,
     rules,
@@ -118,20 +125,17 @@ export function newHand(players: 2 | 4, dealer: number, rules: Rules, rng: Rng):
   return state;
 }
 
-function emptyPile(): SidePile {
-  return { cards: [], pastraPoints: 0, pastras: 0 };
-}
-
 function dealRound(s: HandState): void {
   for (let k = 0; k < 4; k++) {
     for (let i = 1; i <= s.players; i++) {
-      const p = (s.dealer + i) % s.players;
       const c = s.deck.shift();
-      if (c) s.hands[p].push(c);
+      if (c) s.hands[(s.dealer + i) % s.players].push(c);
     }
   }
   s.dealNo++;
 }
+
+// ---------------------------------------------------------------- captures
 
 /** Can `vals` be split entirely into groups that each sum to `target`? */
 export function canPartition(vals: number[], target: number): boolean {
@@ -141,7 +145,7 @@ export function canPartition(vals: number[], target: number): boolean {
   const sorted = vals.slice().sort((a, b) => b - a);
   const used: boolean[] = new Array(sorted.length).fill(false);
 
-  // Start a new group with the largest unused value, then fill it.
+  // Start each group with the largest unused value, then fill it.
   const solve = (): boolean => {
     const first = used.indexOf(false);
     if (first === -1) return true;
@@ -167,50 +171,37 @@ export function canPartition(vals: number[], target: number): boolean {
   return solve();
 }
 
-/** Is taking exactly `selected` from the table a legal capture for `card`? */
-export function isValidCapture(card: Card, table: Card[], selected: Card[], rules: Rules): boolean {
-  if (selected.length === 0) return false;
-  const ids = new Set(table.map((c) => c.id));
-  if (!selected.every((c) => ids.has(c.id))) return false;
-  if (new Set(selected.map((c) => c.id)).size !== selected.length) return false;
-
-  if (card.rank === JACK) return selected.length === table.length;
-  if (card.rank === QUEEN || card.rank === KING) {
-    const same = table.filter((c) => c.rank === card.rank);
-    return selected.length === same.length && selected.every((c) => c.rank === card.rank);
-  }
-  if (!selected.every(isNumeral)) return false;
-  if (!rules.sums) return selected.every((c) => c.rank === card.rank);
-  return canPartition(selected.map((c) => c.rank), card.rank);
-}
-
 /** Every legal capture for `card` on `table` (each a list of table cards). */
-export function captureOptions(card: Card, table: Card[], rules: Rules): Card[][] {
+export function captureOptions(card: Card, table: Card[]): Card[][] {
   if (table.length === 0) return [];
   if (card.rank === JACK) return [table.slice()];
-  if (card.rank === QUEEN || card.rank === KING) {
+  if (card.rank > 10) {
+    // Queens and Kings take every card of their own rank and nothing else.
     const same = table.filter((c) => c.rank === card.rank);
     return same.length ? [same] : [];
   }
-  const pool = table.filter((c) => isNumeral(c) && c.rank <= card.rank && (rules.sums || c.rank === card.rank));
+  // Numerals take any set of numerals that splits into groups summing to the card.
+  const pool = table.filter((c) => c.rank <= card.rank);
   const out: Card[][] = [];
-  const n = pool.length;
-  for (let mask = 1; mask < 1 << n; mask++) {
-    let sum = 0;
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) sum += pool[i].rank;
-    if (sum % card.rank !== 0) continue;
-    const sel: Card[] = [];
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) sel.push(pool[i]);
+  for (let mask = 1; mask < 1 << pool.length; mask++) {
+    const sel = pool.filter((_, i) => mask & (1 << i));
     if (canPartition(sel.map((c) => c.rank), card.rank)) out.push(sel);
   }
   return out;
 }
 
+/** Is taking exactly `selected` from the table a legal capture for `card`? */
+export function isValidCapture(card: Card, table: Card[], selected: Card[]): boolean {
+  const want = new Set(selected.map((c) => c.id));
+  if (want.size !== selected.length) return false;
+  return captureOptions(card, table).some((o) => o.length === want.size && o.every((c) => want.has(c.id)));
+}
+
 /** The capture that takes the most cards (ties: most points). Null when none. */
-export function bestCapture(card: Card, table: Card[], rules: Rules): Card[] | null {
+export function bestCapture(card: Card, table: Card[]): Card[] | null {
   let best: Card[] | null = null;
   let bestKey = -1;
-  for (const opt of captureOptions(card, table, rules)) {
+  for (const opt of captureOptions(card, table)) {
     const key = opt.length * 100 + opt.reduce((a, c) => a + cardPoints(c), 0);
     if (key > bestKey) {
       best = opt;
@@ -220,51 +211,52 @@ export function bestCapture(card: Card, table: Card[], rules: Rules): Card[] | n
   return best;
 }
 
-/**
- * Play `cardId` from `player`'s hand. `captureIds` = table cards to take, or
- * null/empty to lay the card down. Mutates and returns the result.
- */
+/** Can this card be laid down without capturing? A Jack never can if the table has cards. */
+export function canLay(card: Card, table: Card[], rules: Rules): boolean {
+  if (card.rank === JACK) return table.length === 0;
+  return !rules.forcedCapture || captureOptions(card, table).length === 0;
+}
+
+/** Every legal move for a player: each capture option, plus laying down where allowed. */
+export function legalMoves(s: HandState, player: number): Move[] {
+  const out: Move[] = [];
+  for (const card of s.hands[player]) {
+    for (const o of captureOptions(card, s.table)) out.push({ cardId: card.id, capture: o.map((c) => c.id) });
+    if (canLay(card, s.table, s.rules)) out.push({ cardId: card.id, capture: null });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- playing
+
+/** Play a card. `captureIds` = table cards to take, or null/empty to lay it down. Mutates the state. */
 export function playCard(s: HandState, player: number, cardId: number, captureIds: number[] | null): MoveResult {
   if (s.over) throw new Error('hand is over');
   if (player !== s.turn) throw new Error(`not player ${player}'s turn`);
   const hand = s.hands[player];
-  const idx = hand.findIndex((c) => c.id === cardId);
-  if (idx === -1) throw new Error('card not in hand');
-  const card = hand[idx];
+  const card = hand.find((c) => c.id === cardId);
+  if (!card) throw new Error('card not in hand');
+  const captured = s.table.filter((c) => captureIds?.includes(c.id));
+  if (captured.length !== (captureIds?.length ?? 0)) throw new Error('capture card not on table');
 
-  const selected = (captureIds ?? []).map((id) => {
-    const c = s.table.find((t) => t.id === id);
-    if (!c) throw new Error('capture card not on table');
-    return c;
-  });
-
-  if (selected.length && !isValidCapture(card, s.table, selected, s.rules)) throw new Error('illegal capture');
-  // A Jack on a non-empty table always sweeps it; Q/K always take their rank.
-  if (!selected.length && card.rank === JACK && s.table.length) throw new Error('a Jack must take the table');
-  if (!selected.length && s.rules.forcedCapture && captureOptions(card, s.table, s.rules).length) {
-    throw new Error('this card must capture');
-  }
-
-  hand.splice(idx, 1);
   let pastra = 0;
-  if (selected.length) {
-    const takeIds = new Set(selected.map((c) => c.id));
-    const loneJack = card.rank === JACK && s.table.length === 1 && s.table[0].rank === JACK;
-    s.table = s.table.filter((c) => !takeIds.has(c.id));
+  if (captured.length) {
+    if (!isValidCapture(card, s.table, captured)) throw new Error('illegal capture');
+    const before = s.table;
+    s.table = before.filter((c) => !captured.includes(c));
     const pile = s.piles[sideOf(player)];
-    pile.cards.push(card, ...selected);
+    pile.cards.push(card, ...captured);
     s.lastCapturer = player;
-    if (s.table.length === 0) {
-      if (card.rank !== JACK) pastra = 10;
-      else if (loneJack && s.rules.jackPastra20) pastra = 20;
-      if (pastra) {
-        pile.pastraPoints += pastra;
-        pile.pastras++;
-      }
+    if (s.table.length === 0) pastra = pastraBonus(card, before);
+    if (pastra) {
+      pile.pastraPoints += pastra;
+      pile.pastras++;
     }
   } else {
+    if (!canLay(card, s.table, s.rules)) throw new Error(card.rank === JACK ? 'a Jack must take the table' : 'this card must capture');
     s.table.push(card);
   }
+  hand.splice(hand.indexOf(card), 1);
 
   let redealt = false;
   s.turn = (s.turn + 1) % s.players;
@@ -276,7 +268,7 @@ export function playCard(s: HandState, player: number, cardId: number, captureId
       finishHand(s);
     }
   }
-  return { player, card, captured: selected, pastra, redealt };
+  return { player, card, captured, pastra, redealt };
 }
 
 function finishHand(s: HandState): void {
@@ -284,11 +276,13 @@ function finishHand(s: HandState): void {
   if (s.table.length) {
     // Leftovers go to the last capturer; with no capture at all, to the dealer's side.
     const side = sideOf(s.lastCapturer ?? s.dealer);
-    s.sweep = { side, cards: s.table.slice() };
+    s.sweep = { side, cards: s.table };
     s.piles[side].cards.push(...s.table);
     s.table = [];
   }
 }
+
+// ---------------------------------------------------------------- scoring
 
 export interface SideScore {
   cards: number;
@@ -302,17 +296,20 @@ export interface SideScore {
   total: number;
 }
 
+/**
+ * Each side's score for the hand so far. "Most cards" counts once a side holds
+ * 27 or more, so this is the running score mid-hand and the final score at the end.
+ */
 export function scoreHand(s: HandState): [SideScore, SideScore] {
-  const counts = s.piles.map((p) => p.cards.length);
-  return s.piles.map((p, i) => {
-    const has = (rank: number, suit: Suit) => p.cards.some((c) => c.rank === rank && c.suit === suit);
+  return s.piles.map((p) => {
+    const count = (f: (c: Card) => boolean) => p.cards.filter(f).length;
     const sc: SideScore = {
-      cards: counts[i],
-      mostCards: counts[i] > counts[1 - i] ? 3 : 0,
-      tenDiamonds: has(10, 'D') ? 3 : 0,
-      twoClubs: has(2, 'C') ? 2 : 0,
-      aces: p.cards.filter((c) => c.rank === 1).length,
-      jacks: p.cards.filter((c) => c.rank === JACK).length,
+      cards: p.cards.length,
+      mostCards: p.cards.length > 26 ? 3 : 0,
+      tenDiamonds: count((c) => c.rank === 10 && c.suit === 'D') * 3,
+      twoClubs: count((c) => c.rank === 2 && c.suit === 'C') * 2,
+      aces: count((c) => c.rank === 1),
+      jacks: count((c) => c.rank === JACK),
       pastraPoints: p.pastraPoints,
       pastras: p.pastras,
       total: 0,
@@ -322,71 +319,16 @@ export function scoreHand(s: HandState): [SideScore, SideScore] {
   }) as [SideScore, SideScore];
 }
 
-/** Returns the winning side, or null if nobody has won (or the leaders are tied). */
+/** The winning side, or null if nobody has reached the target (or the leaders are tied). */
 export function gameWinner(totals: [number, number], target: number): number | null {
   const [a, b] = totals;
-  if (a < target && b < target) return null;
-  if (a === b) return null;
+  if ((a < target && b < target) || a === b) return null;
   return a > b ? 0 : 1;
 }
 
-export interface Move {
-  cardId: number;
-  capture: number[] | null;
-}
+// ---------------------------------------------------------------- helpers
 
-/** Can this card be laid down without capturing? */
-export function canLay(card: Card, table: Card[], rules: Rules): boolean {
-  if (card.rank === JACK) return table.length === 0;
-  if (rules.forcedCapture) return captureOptions(card, table, rules).length === 0;
-  return true;
-}
-
-/** Every legal move for a player (each capture option, plus laying down where allowed). */
-export function legalMoves(s: HandState, player: number): Move[] {
-  const out: Move[] = [];
-  for (const card of s.hands[player]) {
-    const opts = captureOptions(card, s.table, s.rules);
-    for (const o of opts) out.push({ cardId: card.id, capture: o.map((c) => c.id) });
-    if (card.rank === JACK ? s.table.length === 0 : !(s.rules.forcedCapture && opts.length)) {
-      out.push({ cardId: card.id, capture: null });
-    }
-  }
-  return out;
-}
-
-/** Deep-enough copy for simulation (cards themselves are immutable). */
-export function cloneHand(s: HandState): HandState {
-  return {
-    ...s,
-    hands: s.hands.map((h) => h.slice()),
-    table: s.table.slice(),
-    deck: s.deck.slice(),
-    piles: s.piles.map((p) => ({ ...p, cards: p.cards.slice() })) as [SidePile, SidePile],
-    sweep: null,
-  };
-}
-
-/** Points a side has secured so far this hand (most-cards bonus only once it's locked at 27+). */
-export function livePoints(s: HandState, side: number): { points: number; cards: number; ten: boolean; two: boolean; aces: number; jacks: number; pastras: number } {
-  const p = s.piles[side];
-  const ten = p.cards.some((c) => c.rank === 10 && c.suit === 'D');
-  const two = p.cards.some((c) => c.rank === 2 && c.suit === 'C');
-  const aces = p.cards.filter((c) => c.rank === 1).length;
-  const jacks = p.cards.filter((c) => c.rank === JACK).length;
-  const most = p.cards.length > 26 ? 3 : 0;
-  return {
-    points: (ten ? 3 : 0) + (two ? 2 : 0) + aces + jacks + p.pastraPoints + most,
-    cards: p.cards.length,
-    ten,
-    two,
-    aces,
-    jacks,
-    pastras: p.pastras,
-  };
-}
-
-/** Cards a given player cannot see: not in their hand, not on the table, not captured. */
+/** Cards a player cannot see: not in their hand, not on the table, not captured. */
 export function unseenFor(s: HandState, player: number): Card[] {
   const seen = new Set<number>();
   for (const c of s.hands[player]) seen.add(c.id);
