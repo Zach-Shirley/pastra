@@ -391,6 +391,7 @@ async function flyToPile(cards: Card[], side: number): Promise<void> {
 /** Deal animation: card backs fly from the deck to every newly dealt card, in dealing order. */
 async function animateDeal(withTable: boolean): Promise<void> {
   const h = game!.hand;
+  const token = gen;
   const targets: { key: string; seat: Seat | 'table' }[] = [];
   if (withTable) for (const c of h.table) targets.push({ key: keyOf(c), seat: 'table' });
   for (let k = 0; k < 4; k++) {
@@ -412,6 +413,7 @@ async function animateDeal(withTable: boolean): Promise<void> {
       if (from && el) {
         await fly(back, from, cardRect(el), { ms: 340 * speed(), delay: i * 90 * speed(), rotate: t.seat === 'left' || t.seat === 'right' ? 90 : 0 });
       }
+      if (token !== gen) return; // a new game started: leave its cards alone
       hidden.delete(t.key);
       el?.classList.remove('unseen');
       if (t.seat === 'bottom' || t.seat === 'table') el?.classList.add('flip-in');
@@ -419,6 +421,7 @@ async function animateDeal(withTable: boolean): Promise<void> {
       if (count && deckShown) count.textContent = String(--deckShown);
     }),
   );
+  if (token !== gen) return;
   hidden.clear();
   deckShown = null;
 }
@@ -472,6 +475,7 @@ async function doMove(player: number, cardId: number, capture: number[] | null):
     render();
     burst(document.querySelector('.table'));
     await delay(1400);
+    if (token !== gen) return;
     banner = null;
   }
   if (token === gen && res.redealt) await animateDeal(false);
@@ -537,8 +541,10 @@ async function endHand(): Promise<void> {
     banner = { text: 'Last cards', sub: `${sideName(sweep.side)} take${g.players === 4 || sweep.side === 0 ? '' : 's'} the ${sweep.cards.length} left on the table` };
     render();
     await delay(1200);
+    if (token !== gen) return;
     banner = null;
-    if (token === gen) await flyToPile(sweep.cards, sweep.side);
+    await flyToPile(sweep.cards, sweep.side);
+    if (token !== gen) return;
     tableOverride = null;
     hidden.clear();
   }
@@ -731,17 +737,19 @@ function showDeck(): void {
 }
 
 function showRules(onClose?: () => void): void {
+  // Describe the game in progress if there is one, otherwise the next game's settings.
+  const rules = game && !game.hand.over ? game.rules : rulesFrom(settings);
   openOverlay(
     `<h2>How to play</h2>
      <div class="rules">
-       <p><b>Goal:</b> capture cards from the table and score points. First side to ${settings.target} wins.</p>
+       <p><b>Goal:</b> capture cards from the table and score points. First side to ${rules.target} wins.</p>
        <p><b>Deal:</b> everyone gets 4 cards and 4 go face up on the table. When hands run out, 4 more each, none to the table, until the deck is gone.</p>
        <p><b>Your turn:</b> play one card.</p>
        <ul>
          <li><b>A–10</b> take cards of the same rank, or numeral cards that <b>add up</b> to it (A = 1): a 7 takes 4 + 3. You can take several groups at once.</li>
          <li><b>Queen / King</b> take only Queens / Kings.</li>
          <li><b>Jack</b> sweeps the whole table. On an empty table it just sits there.</li>
-         <li>Otherwise, <b>lay the card down</b> on the table.${settings.forcedCapture ? ' <i>Must capture</i> is on: a card that can take something has to.' : ''}</li>
+         <li>Otherwise, <b>lay the card down</b> on the table.${rules.forcedCapture ? ' <i>Must capture</i> is on: a card that can take something has to.' : ''}</li>
        </ul>
        <p><b>Pastra:</b> clear the table with any card except a Jack: <b>+10</b>. A Jack taking a lone Jack is a <b>double pastra: +20</b>. Any other Jack sweep is not a pastra.</p>
        <p><b>End of hand:</b> cards still on the table go to whoever captured last.</p>

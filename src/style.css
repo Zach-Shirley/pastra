@@ -427,3 +427,17 @@ details.options { margin-top: 12px; }
 details.options summary { cursor: pointer; color: var(--muted); font-size: 15px; padding: 6px 4px; }
 details.options summary:hover, details.options[open] summary { color: var(--gold); }
 details.options .menu-grid { margin-top: 6px; }
+
+/* ---------- phones: keep seats and piles inside the screen ---------- */
+@media (max-width: 760px) {
+  .seat-bottom { flex-wrap: wrap; row-gap: 4px; }
+  .seat-bottom .hand { order: -1; flex: 0 0 100%; justify-content: center; }
+  .seat-bottom .pile-slot { padding: 0 6px; min-width: 0; justify-content: center; }
+  .seat-bottom .pile-slot:empty { display: none; }
+  .seat-left, .seat-right { min-width: 0; }
+  .seat-left .nameplate, .seat-right .nameplate { padding: 2px 5px; max-width: 100%; }
+  .seat-left .nameplate b, .seat-right .nameplate b { font-size: 9px; letter-spacing: 0; }
+  .seat-left .nameplate small, .seat-right .nameplate small { display: none; }
+  .seat-top .pile { margin-left: 6px; }
+  .pile-info .live { font-size: 12px; }
+}

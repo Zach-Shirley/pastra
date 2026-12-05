@@ -2,7 +2,7 @@
 
 import { DEFAULT_RULES, type Rules } from './engine';
 import { DIFFICULTIES, type Difficulty } from './bot';
-import type { BackStyle } from './art';
+import { BACKS, type BackStyle } from './art';
 
 export type TableTheme = 'aegean' | 'olive' | 'wine' | 'marble';
 export const TABLES: { id: TableTheme; name: string }[] = [
@@ -67,7 +67,13 @@ function save(key: string, value: unknown): void {
 
 export function loadSettings(): Settings {
   const s = load('pastra.settings.v2', DEFAULT_SETTINGS);
-  if (!DIFFICULTIES.includes(s.difficulty)) s.difficulty = 'medium';
+  // Saved values can be stale or hand-edited: fall back to the default for anything out of range.
+  const d = DEFAULT_SETTINGS;
+  if (!DIFFICULTIES.includes(s.difficulty)) s.difficulty = d.difficulty;
+  if (s.players !== 2 && s.players !== 4) s.players = d.players;
+  if (s.target !== 100 && s.target !== 51) s.target = d.target;
+  if (!TABLES.some((t) => t.id === s.table)) s.table = d.table;
+  if (!BACKS.some((b) => b.id === s.back)) s.back = d.back;
   return s;
 }
 export const saveSettings = (s: Settings): void => save('pastra.settings.v2', s);
