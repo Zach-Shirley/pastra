@@ -441,3 +441,40 @@ details.options .menu-grid { margin-top: 6px; }
   .seat-top .pile { margin-left: 6px; }
   .pile-info .live { font-size: 12px; }
 }
+
+/* ---------- quality pass 2026-12-10 ---------- */
+.hint { min-height: 2.6em; }
+@media (pointer: coarse) { kbd { display: none; } }
+
+/* The menu's buttons stay in reach however long the options above them are. */
+.panel.menu { padding-bottom: 0; }
+.panel.menu .panel-actions {
+  position: sticky; bottom: 0; z-index: 2;
+  margin: 14px -28px 0; padding: 12px 28px 14px;
+  background: #0f2746; border-top: 1px solid rgba(217, 180, 74, 0.25);
+  border-radius: 0 0 18px 18px;
+}
+
+@media (max-width: 760px) {
+  .panel.menu .panel-actions { margin: 12px -16px 0; padding: 10px 12px 12px; gap: 6px; }
+  .panel.menu .btn.ghost { padding: 9px 8px; font-size: 12px; }
+  .title-cards { height: 84px; margin: 10px 0 0; }
+  .title-cards svg { width: 54px; height: 78px; }
+  .title-art h1 .greek { font-size: 32px; }
+  .title-art h1 span:last-child { font-size: 11px; margin-top: 4px; }
+  .lede { font-size: 15px; margin-bottom: 10px; }
+  .choice { padding: 2px 4px; }
+
+  .top { padding: 6px 8px 14px; gap: 4px; }
+  .brand .greek { font-size: 15px; letter-spacing: 0.08em; }
+  .icon-btn { width: 30px; height: 30px; font-size: 13px; }
+  .score { min-width: 44px; }
+  .scores { gap: 6px; }
+
+  .board { grid-template-columns: 52px minmax(0, 1fr) 52px; }
+  .seat-left .nameplate, .seat-right .nameplate { padding: 2px 3px; overflow: hidden; }
+  .seat-left .nameplate b, .seat-right .nameplate b { font-size: 8.5px; }
+}
+@media (max-width: 760px) {
+  .table-cards { gap: 4px; padding: 46px 3px; }
+}

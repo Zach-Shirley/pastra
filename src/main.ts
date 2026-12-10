@@ -76,6 +76,8 @@ interface Game {
   handNo: number;
   hand: HandState;
   history: [SideScore, SideScore][];
+  /** True once the finished hand's points are in `totals`. */
+  scored: boolean;
 }
 
 let game: Game | null = null;
@@ -97,6 +99,42 @@ let deckShown: number | null = null; // deck count while dealing
 const names = () => (game?.players === 4 ? ['You', 'Nikos', 'Eleni', 'Yiannis'] : ['You', 'Nikos']);
 const sideName = (side: number) => (game?.players === 4 ? ['Us', 'Them'][side] : names()[side]);
 const seatOf = (player: number): Seat => (game?.players === 4 ? (['bottom', 'left', 'top', 'right'] as const)[player] : player === 0 ? 'bottom' : 'top');
+const touch = matchMedia('(pointer: coarse)').matches;
+
+// ---------- saved game (so a reload or a closed tab doesn't lose it) ----------
+
+const SAVE_KEY = 'pastra.game.v1';
+function saveGame(): void {
+  try {
+    if (game) localStorage.setItem(SAVE_KEY, JSON.stringify(game));
+  } catch {
+    /* storage unavailable */
+  }
+}
+function clearSavedGame(): void {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+function loadSavedGame(): Game | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Game | null;
+    const h = g?.hand;
+    const ok =
+      !!g && !!h && (g.players === 2 || g.players === 4) && Array.isArray(g.totals) && Array.isArray(g.history) &&
+      Array.isArray(h.hands) && h.hands.length === g.players && Array.isArray(h.table) && Array.isArray(h.deck) &&
+      Array.isArray(h.piles) && h.piles.length === 2 && typeof h.turn === 'number' && DIFFICULTIES.includes(g.difficulty) &&
+      h.hands.flat().length + h.table.length + h.deck.length + h.piles[0].cards.length + h.piles[1].cards.length === 52;
+    if (ok) return g;
+  } catch {
+    /* corrupt save */
+  }
+  clearSavedGame();
+  return null;
+}
+
 const speed = () => (settings.fast ? 0.45 : 1);
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * speed()));
 const keyOf = (c: Card) => `c${c.id}`;
@@ -280,7 +318,7 @@ function renderControls(): void {
   if (hidden.size && !inFlight) hint = '<span class="muted">Dealing…</span>';
   else if (h.over) hint = 'Hand over.';
   else if (!myTurn()) hint = `${lastLog}${h.turn !== 0 && !inFlight ? `${lastLog ? '<br>' : ''}<span class="muted thinking">${names()[h.turn]} is thinking</span>` : ''}`;
-  else if (!card) hint = `${lastLog}${lastLog ? '<br>' : ''}<span class="muted">Your turn: pick a card (keys 1–${h.hands[0].length}).</span>`;
+  else if (!card) hint = `${lastLog}${lastLog ? '<br>' : ''}<span class="muted">Your turn: ${touch ? 'tap a card' : `pick a card (keys 1–${h.hands[0].length})`}.</span>`;
   else {
     const d = describeSelection(card);
     hint = d.text;
@@ -464,6 +502,7 @@ async function doMove(player: number, cardId: number, capture: number[] | null):
   hidden.clear();
   glow.clear();
   const res = playCard(h, player, cardId, capture);
+  saveGame();
   lastLaid = taken.length ? null : card.id;
   lastLog = taken.length
     ? `${names()[player]} played ${shortName(card)} and took ${taken.map(shortName).join(' ')}.`
@@ -507,6 +546,7 @@ function startGame(): void {
     handNo: 0,
     hand: null as unknown as HandState,
     history: [],
+    scored: false,
   };
   void startHand();
 }
@@ -516,6 +556,8 @@ async function startHand(): Promise<void> {
   const token = gen;
   game.handNo++;
   game.hand = newHand(game.players, game.dealer, game.rules, Math.random);
+  game.scored = false;
+  saveGame();
   clearSelection();
   hidden.clear();
   glow.clear();
@@ -552,6 +594,8 @@ async function endHand(): Promise<void> {
   const scores = scoreHand(g.hand);
   g.history.push(scores);
   g.totals = [g.totals[0] + scores[0].total, g.totals[1] + scores[1].total];
+  g.scored = true;
+  saveGame();
   render();
   showHandSummary(scores, gameWinner(g.totals, g.rules.target));
 }
@@ -611,6 +655,7 @@ function showHandSummary([a, b]: [SideScore, SideScore], winner: number | null):
     return;
   }
 
+  clearSavedGame(); // the game is decided
   const won = winner === 0;
   const record = stats[g.difficulty];
   record.played++;
@@ -776,5 +821,30 @@ function showRules(onClose?: () => void): void {
 
 // ---------- start ----------
 
+/** Pick a saved game up where it stopped. */
+async function resumeGame(saved: Game): Promise<void> {
+  gen++;
+  game = saved;
+  const token = gen;
+  const h = saved.hand;
+  lastLog = 'Welcome back. Your game was saved.';
+  overlayEl.hidden = true;
+  if (!h.over) {
+    render();
+    return void botTurn();
+  }
+  if (!saved.scored) {
+    // Closed during the last play of a hand: finish the hand.
+    busy = true;
+    await endHand();
+    if (token === gen) busy = false;
+    return;
+  }
+  render();
+  showHandSummary(scoreHand(h), gameWinner(saved.totals, saved.rules.target));
+}
+
+const savedGame = loadSavedGame();
 if (new URLSearchParams(location.search).has('deck')) showDeck();
+else if (savedGame) void resumeGame(savedGame);
 else showMenu();

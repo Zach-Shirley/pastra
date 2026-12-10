@@ -23,6 +23,8 @@ Pastra (Πάστρα) is the Greek and Cypriot fishing card game for 2 or 4 play
 
 Keys: `1`–`4` pick a card, `Enter` plays it, `L` lays it down, `Esc` cancels.
 
+Your game is saved in the browser after every move. If you reload or close the tab, it picks up where you stopped.
+
 ### Scoring (per hand)
 
 | | Points |
@@ -113,15 +115,17 @@ npm run build
 - **Manual browser checks:**
   - full games driven through the real UI, including a 2 vs 2 game on Expert with the worker running, with no console errors;
   - the deal animation and must-capture buttons;
+  - a 2 vs 2 game to the win screen at 375×812, a 1 vs 1 game on Hard at 1280×800, and a mid-hand reload that restored the same hand, table and scores (2026-12-10);
   - the score summary matching the rules;
   - desktop at 1280×800 and a narrow window at about 660 px.
-- **Not yet tested:** real phones and touch input, sound on iOS Safari, and play-testing by real players. Bot strength hasn't been measured against people.
+- **Not yet tested:** real phones and touch input (phone checks so far are an emulated 375×812 window), sound on iOS Safari, and play-testing by real players. Bot strength hasn't been measured against people.
 
 ## Known limitations
 
 - Single device only. There's no online or hot-seat multiplayer yet.
 - Bot strength has been measured only bot against bot, not against people.
-- Mobile layout works but hasn't been polished.
+- The phone layout has been checked in an emulated phone window only, not on a real device.
+- If the background worker that runs Hard and Expert crashes, those bots play at Medium level until the page is reloaded.
 
 ## Story and credits
 
